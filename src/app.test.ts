@@ -41,7 +41,7 @@ describe("server", () => {
     expect(response.status).toBe(404);
   });
 
-  it("echoes text and binary WebSocket messages", async () => {
+  it("greets hello and echoes other text and binary WebSocket messages", async () => {
     const socket = new WebSocket(`${baseUrl.replace("http:", "ws:")}/ws`);
     const otherSocket = new WebSocket(`${baseUrl.replace("http:", "ws:")}/ws`);
     try {
@@ -51,18 +51,20 @@ describe("server", () => {
       const otherReply = once(otherSocket, "message");
       socket.send("hello");
       const [text, textIsBinary] = await textReply;
-      expect(text.toString()).toBe("hello");
+      expect(text.toString()).toBe("hi anthony");
       expect(textIsBinary).toBe(false);
 
-      otherSocket.send("other");
+      otherSocket.send("Hello");
       const [otherText] = await otherReply;
-      expect(otherText.toString()).toBe("other");
+      expect(otherText.toString()).toBe("Hello");
 
-      const binaryReply = once(socket, "message");
-      socket.send(Buffer.from([0, 1, 255]));
-      const [binary, binaryIsBinary] = await binaryReply;
-      expect(binary).toEqual(Buffer.from([0, 1, 255]));
-      expect(binaryIsBinary).toBe(true);
+      for (const payload of [Buffer.from("hello"), Buffer.from([0, 1, 255])]) {
+        const binaryReply = once(socket, "message");
+        socket.send(payload);
+        const [binary, binaryIsBinary] = await binaryReply;
+        expect(binary).toEqual(payload);
+        expect(binaryIsBinary).toBe(true);
+      }
     } finally {
       await Promise.all([socket, otherSocket].map(async (client) => {
         if (client.readyState !== WebSocket.CLOSED) {
