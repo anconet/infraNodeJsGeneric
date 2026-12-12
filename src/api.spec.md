@@ -20,3 +20,17 @@ Returns HTTP 200 with the server status:
 ```
 
 Unknown routes return HTTP 404.
+
+## WebSocket /ws
+
+Connect to `ws://localhost:3000/ws` (using the configured port). The server
+echoes each text or binary message back to the sending connection, preserving
+its type and contents.
+
+For example, in a browser console:
+
+```js
+const socket = new WebSocket("ws://localhost:3000/ws");
+socket.onmessage = (event) => console.log(event.data);
+socket.onopen = () => socket.send("Hello!");
+```
