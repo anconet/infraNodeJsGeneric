@@ -23,10 +23,8 @@ cp .env.example .env
 npm run dev
 ```
 
-The server listens on `0.0.0.0:3000` by default. Set `PORT` in `.env` or the
-environment to change the port; environment variables take precedence.
-`GET /` returns a welcome message and `GET /health` returns the server status.
-Nodemon restarts the server when TypeScript files change.
+See [api.spec.md](./src/api.spec.md) for the server API and
+[app.spec.md](./src/app.spec.md) for the application structure.
 
 For a production-style local run, use `npm run build` followed by
 `npm start`. Tests live alongside the source files and can be run with
