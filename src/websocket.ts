@@ -1,5 +1,5 @@
 import type { Server } from "node:http";
-import { WebSocketServer } from "ws";
+import WebSocket, { WebSocketServer, type RawData } from "ws";
 
 export function attachWebSocketServer(server: Server) {
 
@@ -9,14 +9,35 @@ export function attachWebSocketServer(server: Server) {
 
   webSocketServer.on("connection", (socket) => {
     console.log("WebSocket client connected");
+    let counter: NodeJS.Timeout | undefined;
+
+    const send = (data: RawData | string, binary = false) => {
+      socket.send(data, { binary }, (error) => {
+        if (error) console.error("WebSocket send error:", error);
+      });
+    };
+
     socket.on("error", (error) => {
       console.error("WebSocket error:", error);
     });
+    socket.on("close", () => {
+      clearInterval(counter);
+    });
     socket.on("message", (data, isBinary) => {
-      const response = !isBinary && data.toString() === "hello" ? "hi anthony" : data;
-      socket.send(response, { binary: isBinary }, (error) => {
-        if (error) console.error("WebSocket send error:", error);
-      });
+      const message = isBinary ? undefined : data.toString();
+      if (message === "start") {
+        if (!counter) {
+          let count = 1;
+          counter = setInterval(() => {
+            if (socket.readyState === WebSocket.OPEN) send(String(count++));
+          }, 10_000);
+        }
+      } else if (message === "stop") {
+        clearInterval(counter);
+        counter = undefined;
+      } else {
+        send(message === "hello" ? "Hi!" : data, isBinary);
+      }
     });
   });
 }

@@ -24,9 +24,15 @@ Unknown routes return HTTP 404.
 ## WebSocket /ws
 
 Connect to `ws://localhost:3000/ws` (using the configured port). The server
-responds to the exact text message `hello` with `hi anthony`. It echoes other
-text messages and all binary messages back to the sending connection,
-preserving their type and contents.
+responds to the exact text message `hello` with `Hi!`. Send `start` to receive
+the text counts `1`, `2`, and so on every 10 seconds, beginning 10 seconds
+after `start`. Sending `start` again while counting has no effect. Send `stop`
+to stop counting; a subsequent `start` begins again at `1`. Each connection
+has its own counter, which stops when the connection closes. Neither `start`
+nor `stop` has an immediate response.
+
+The server echoes other text messages and all binary messages back to the
+sending connection, preserving their type and contents.
 
 For example, in a browser console:
 
