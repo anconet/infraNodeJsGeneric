@@ -24,22 +24,26 @@ Unknown routes return HTTP 404.
 ## WebSocket /ws
 
 Connect to `ws://localhost:3000/ws` (using the configured port). The server
-responds to the exact text message `hello` with `Hi!`. Send `start` to receive
-the text counts `1`, `2`, and so on every 10 seconds, beginning 10 seconds
-after `start`. Sending `start` again while counting has no effect. Send `stop`
-to stop counting; a subsequent `start` begins again at `1`. Each connection
-has its own counter, which stops when the connection closes. Neither `start`
-nor `stop` has an immediate response.
+accepts JSON text objects with a `command` property:
 
-The server echoes other text messages and all binary messages back to the
-sending connection, preserving their type and contents.
+- `{"command":"hello"}` responds with the text `Hi!`.
+- `{"command":"start"}` starts sending the text counts `1`, `2`, and so on
+  every 10 seconds, beginning 10 seconds after the command. Starting again
+  while counting has no effect.
+- `{"command":"stop"}` stops counting. A subsequent `start` begins again at
+  `1`.
+
+Each connection has its own counter, which stops when the connection closes.
+Neither `start` nor `stop` has an immediate response. Binary messages,
+malformed JSON, invalid objects, and unknown commands receive a text error;
+the connection remains open.
 
 For example, in a browser console:
 
 ```js
 const socket = new WebSocket("ws://localhost:3000/ws");
 socket.onmessage = (event) => console.log(event.data);
-socket.onopen = () => socket.send("hello");
+socket.onopen = () => socket.send(JSON.stringify({ command: "hello" }));
 ```
 
 On the CLI

@@ -41,7 +41,7 @@ describe("server", () => {
     expect(response.status).toBe(404);
   });
 
-  it("greets hello and echoes other text and binary WebSocket messages", async () => {
+  it("accepts JSON commands and reports invalid messages", async () => {
     const socket = new WebSocket(`${baseUrl.replace("http:", "ws:")}/ws`);
     const otherSocket = new WebSocket(`${baseUrl.replace("http:", "ws:")}/ws`);
     try {
@@ -49,27 +49,34 @@ describe("server", () => {
 
       const textReply = once(socket, "message");
       const otherReply = once(otherSocket, "message");
-      socket.send("hello");
+      socket.send(JSON.stringify({ command: "hello" }));
       const [text, textIsBinary] = await textReply;
       expect(text.toString()).toBe("Hi!");
       expect(textIsBinary).toBe(false);
 
-      otherSocket.send("Hello");
+      otherSocket.send(JSON.stringify({ command: "hello" }));
       const [otherText] = await otherReply;
-      expect(otherText.toString()).toBe("Hello");
+      expect(otherText.toString()).toBe("Hi!");
 
-      for (const payload of [
-        Buffer.from("hello"),
-        Buffer.from("start"),
-        Buffer.from("stop"),
-        Buffer.from([0, 1, 255]),
-      ]) {
-        const binaryReply = once(socket, "message");
+      for (const [payload, expected] of [
+        ["hello", "Invalid JSON"],
+        ['"hello"', "Expected a JSON object with a command"],
+        ["null", "Expected a JSON object with a command"],
+        ["[]", "Expected a JSON object with a command"],
+        ["{}", "Expected a JSON object with a command"],
+        ['{"command":1}', "Expected a JSON object with a command"],
+        ['{"command":"Hello"}', "Unknown command"],
+        [Buffer.from('{"command":"start"}'), "Expected a JSON text message"],
+      ] as const) {
+        const reply = once(socket, "message");
         socket.send(payload);
-        const [binary, binaryIsBinary] = await binaryReply;
-        expect(binary).toEqual(payload);
-        expect(binaryIsBinary).toBe(true);
+        const [data, isBinary] = await reply;
+        expect(data.toString()).toBe(expected);
+        expect(isBinary).toBe(false);
       }
+      const recovery = once(socket, "message");
+      socket.send(JSON.stringify({ command: "hello" }));
+      expect((await recovery)[0].toString()).toBe("Hi!");
     } finally {
       await Promise.all([socket, otherSocket].map(async (client) => {
         if (client.readyState !== WebSocket.CLOSED) {
@@ -92,18 +99,18 @@ describe("server", () => {
 
       const exchange = async (client: WebSocket, message: string) => {
         const reply = once(client, "message");
-        client.send(message);
+        client.send(JSON.stringify({ command: message }));
         const [data] = await reply;
         return data.toString();
       };
 
-      socket.send("start");
-      otherSocket.send("start");
-      expect(await exchange(socket, "ready")).toBe("ready");
-      expect(await exchange(otherSocket, "ready")).toBe("ready");
+      socket.send(JSON.stringify({ command: "start" }));
+      otherSocket.send(JSON.stringify({ command: "start" }));
+      expect(await exchange(socket, "hello")).toBe("Hi!");
+      expect(await exchange(otherSocket, "hello")).toBe("Hi!");
       await vi.advanceTimersByTimeAsync(9_999);
-      socket.send("start");
-      expect(await exchange(socket, "before")).toBe("before");
+      socket.send(JSON.stringify({ command: "start" }));
+      expect(await exchange(socket, "hello")).toBe("Hi!");
 
       const firstCount = once(socket, "message");
       const otherFirstCount = once(otherSocket, "message");
@@ -111,17 +118,17 @@ describe("server", () => {
       expect((await firstCount)[0].toString()).toBe("1");
       expect((await otherFirstCount)[0].toString()).toBe("1");
 
-      socket.send("stop");
-      expect(await exchange(socket, "stopped")).toBe("stopped");
+      socket.send(JSON.stringify({ command: "stop" }));
+      expect(await exchange(socket, "hello")).toBe("Hi!");
       const receivedBeforeWait = received.length;
       const otherSecondCount = once(otherSocket, "message");
       await vi.advanceTimersByTimeAsync(10_000);
       expect((await otherSecondCount)[0].toString()).toBe("2");
-      expect(await exchange(socket, "still stopped")).toBe("still stopped");
-      expect(received.slice(receivedBeforeWait)).toEqual(["still stopped"]);
+      expect(await exchange(socket, "hello")).toBe("Hi!");
+      expect(received.slice(receivedBeforeWait)).toEqual(["Hi!"]);
 
-      socket.send("start");
-      expect(await exchange(socket, "restarted")).toBe("restarted");
+      socket.send(JSON.stringify({ command: "start" }));
+      expect(await exchange(socket, "hello")).toBe("Hi!");
       const restartedCount = once(socket, "message");
       const otherThirdCount = once(otherSocket, "message");
       await vi.advanceTimersByTimeAsync(10_000);
@@ -131,8 +138,8 @@ describe("server", () => {
       const closed = once(socket, "close");
       socket.close();
       await closed;
-      otherSocket.send("stop");
-      expect(await exchange(otherSocket, "done")).toBe("done");
+      otherSocket.send(JSON.stringify({ command: "stop" }));
+      expect(await exchange(otherSocket, "hello")).toBe("Hi!");
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       await Promise.all([socket, otherSocket].map(async (client) => {

@@ -1,5 +1,5 @@
 import type { Server } from "node:http";
-import WebSocket, { WebSocketServer, type RawData } from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 
 export function attachWebSocketServer(server: Server) {
 
@@ -12,8 +12,8 @@ export function attachWebSocketServer(server: Server) {
     let counter: NodeJS.Timeout | undefined;
 
     // Helper function to send messages to the client
-    const send = (data: RawData | string, binary = false) => {
-      socket.send(data, { binary }, (error) => {
+    const send = (data: string) => {
+      socket.send(data, (error) => {
         if (error) console.error("WebSocket send error:", error);
       });
     };
@@ -30,20 +30,40 @@ export function attachWebSocketServer(server: Server) {
 
     // Message event on the socket
     socket.on("message", (data, isBinary) => {
-      const message = isBinary ? undefined : data.toString();
-      
-      if (message === "start") {
+      if (isBinary) {
+        send("Expected a JSON text message");
+        return;
+      }
+
+      let message: unknown;
+      try {
+        message = JSON.parse(data.toString());
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        send("Invalid JSON");
+        return;
+      }
+
+      if (typeof message !== "object" || message === null || Array.isArray(message)
+          || !("command" in message) || typeof message.command !== "string") {
+        send("Expected a JSON object with a command");
+        return;
+      }
+
+      if (message.command === "start") {
         if (!counter) {
           let count = 1;
           counter = setInterval(() => {
             if (socket.readyState === WebSocket.OPEN) send(String(count++));
           }, 10_000);
         } 
-      } else if (message === "stop") {
+      } else if (message.command === "stop") {
         clearInterval(counter);
         counter = undefined;
+      } else if (message.command === "hello") {
+        send("Hi!");
       } else {
-        send(message === "hello" ? "Hi!" : data, isBinary);
+        send("Unknown command");
       }
     });
   });
